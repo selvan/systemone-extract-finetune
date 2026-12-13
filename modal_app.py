@@ -68,7 +68,8 @@ def prep(tag: str = "v1", sob_text: int = 3000, include_practice: bool = False, 
 
 @app.function(image=train_image, volumes=VOLS, secrets=[HF, modal.Secret.from_dict({"GEMINI_API_KEY": os.environ.get("GEMINI_API_KEY", "")})], timeout=4 * 3600)
 def synth(n: int = 600, model: str = "gemini-3.6-flash", verify_model: str = "",
-          thinking_level: str = "", verify_thinking_level: str = "", dev_tag: str = "v1"):
+          thinking_level: str = "", verify_thinking_level: str = "", dev_tag: str = "v1",
+          modality: str = ""):
     cmd = ["python", "synth_data.py", "--dev", f"/vol/data/{dev_tag}/dev.jsonl", "--n", str(n),
            "--out", "/vol/data/synth.jsonl", "--model", model]
     if verify_model:
@@ -77,6 +78,8 @@ def synth(n: int = 600, model: str = "gemini-3.6-flash", verify_model: str = "",
         cmd += ["--thinking-level", thinking_level]
     if verify_thinking_level:
         cmd += ["--verify-thinking-level", verify_thinking_level]
+    if modality:
+        cmd += ["--modality", modality]
     _run(cmd)
     vol.commit()
 

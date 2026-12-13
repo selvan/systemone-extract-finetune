@@ -37,6 +37,11 @@ DOC_TYPES = [
     ("audio", "speaker-labelled transcript of a customer support phone call about an order, refund or delivery"),
     ("audio", "speaker-labelled transcript of a sales call where quantities, discounts and dates are agreed"),
     ("audio", "speaker-labelled transcript of a team meeting assigning action items with owners and deadlines"),
+    ("audio", "speaker-labelled transcript of a product design meeting (4 people with roles: project manager, "
+              "industrial designer, UI designer, marketing) discussing goals, budget and price targets, "
+              "user requirements, decisions taken and ideas rejected or postponed"),
+    ("audio", "speaker-labelled transcript of a project kick-off or status meeting with disfluencies (um, uh), "
+              "people talking over each other, figures restated and corrected, and decisions deferred"),
 ]
 
 GEN_INSTRUCTIONS = """You create one training example for a structured-extraction benchmark.
@@ -78,10 +83,13 @@ def main() -> None:
     ap.add_argument("--model", default="gemini-3.6-flash")
     ap.add_argument("--verify-model", default=None, help="defaults to --model")
     ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--modality", default=None, choices=["text", "image", "audio"],
+                    help="only generate this kind of document (e.g. audio, the weakest on the leaderboard)")
     ap.add_argument("--thinking-level", default=None,
                     help="e.g. low/medium/high for models that take thinking_level (Gemini 4 Neon: low is the minimum)")
     ap.add_argument("--verify-thinking-level", default=None)
     args = ap.parse_args()
+    doc_types = [d for d in DOC_TYPES if args.modality in (None, d[0])]
 
     from google import genai
     from google.genai import types
@@ -103,7 +111,7 @@ def main() -> None:
     fout = open(args.out, "a")
 
     def one(i: int) -> None:
-        mod, doc = random.choice(DOC_TYPES)
+        mod, doc = random.choice(doc_types)
         ex = random.choice(by_mod.get(mod) or dev)
         try:
             resp = client.models.generate_content(
