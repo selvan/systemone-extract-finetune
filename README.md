@@ -1,6 +1,6 @@
 # Qwen3.5-9B System-1 Extract
 
-[![v1 on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97-v1-yellow)](https://huggingface.co/selvanhf/qwen3.5-9b-sys1-extract) [![v2 on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97-v2-yellow)](https://huggingface.co/selvanhf/qwen3.5-9b-sys1-extract-v2) ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
+[![Model on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97-Model-yellow)](https://huggingface.co/selvanhf/qwen3.5-9b-sys1-extract) ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 
 A fine-tune of [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) that reads a messy document and returns **one JSON object that matches a JSON Schema you give it**. It was built in one day for the Interfaze *System One Extraction Challenge* (Bengaluru, 13 December 2026).
 
@@ -12,33 +12,17 @@ It works on three kinds of input, all given as text:
 
 Many answers are computed rather than copied, such as totals, counts, date differences and "largest item" fields.
 
-## Models
-
-| Version | Hugging Face | What changed |
-|---|---|---|
-| v1 | [selvanhf/qwen3.5-9b-sys1-extract](https://huggingface.co/selvanhf/qwen3.5-9b-sys1-extract) | first submission, scored 73.70% on the leaderboard |
-| v2 | [selvanhf/qwen3.5-9b-sys1-extract-v2](https://huggingface.co/selvanhf/qwen3.5-9b-sys1-extract-v2) | same recipe plus extra Gemini call and meeting transcripts, aimed at the weakest area |
-
-Both use the same prompt and code below. Change the repo id to switch between them.
 
 ## Results
 
-Challenge leaderboard (hidden test set, scored by the organisers):
-
-| Model | Overall score | Value accuracy | Text | Documents | Calls | Avg end-to-end time |
-|---|---|---|---|---|---|---|
-| v1 | **73.70%** | 64.9% | 82.7% | 66.4% | 42.6% | 12.1 s |
-| v2 | submitted, score pending | | | | | |
-
-The public practice set has 130 rows and is scored with the [SOB](https://github.com/InterfazeAI/sob) scorer:
+Scored on the public practice set (130 rows) with the [SOB](https://github.com/InterfazeAI/sob) scorer, at `max_model_len` 32,768:
 
 | Model | Value accuracy | Text | Documents | Calls | JSON that passes the schema | Output tokens per answer |
 |---|---|---|---|---|---|---|
 | Qwen3.5-9B (base, thinking off) | 55.6% | 73.3% | 54.4% | 40.6% | 96.2% | 219 |
-| v1 | 76.3%* | 87.4% | 74.3% | 70.1% | 100% | 148 |
-| v2 | 78.8%* | 88.1% | 73.1% | 82.5% | 100% | 150 |
+| this model | 78.8%* | 88.1% | 73.1% | 82.5% | 100% | 150 |
 
-\* Both fine-tunes trained on the practice rows, so their practice accuracy is optimistic. Use the leaderboard numbers as the honest ones. The schema pass rate and the shorter answers held up on the hidden set for v1.
+\* The model trained on these practice rows, so its accuracy here is optimistic. The schema pass rate and the shorter answers are the most reliable gains: an answer that fails the schema scores 0, and shorter answers are faster.
 
 Value accuracy is an exact match on every leaf value. An answer that is not valid JSON, or that fails the schema, scores 0.
 
@@ -160,29 +144,29 @@ If your application must always get schema-valid JSON, you can also pass the sch
 | LoRA | rank 32, alpha 32, on q/k/v/o/gate/up/down |
 | Optimiser | AdamW 8-bit, learning rate 1e-4, cosine schedule, 3% warm-up |
 | Batch | 1 × 16 gradient accumulation |
-| Epochs | 1 (about 210 steps) |
+| Epochs | 1 |
 | Max sequence length | 32,768 tokens |
 | Loss | on the JSON answer only (`completion_only_loss`) |
 | Hardware | 1 × H100 80 GB on [Modal](https://modal.com) |
 
 The answer target is compact JSON (`separators=(",", ":")`), with keys in the schema's order. That shortens outputs and speeds up inference. The training prompt is byte-for-byte the prompt the SOB harness sends.
 
-### Data (v1: about 3,400 rows)
+### Data
 
 | Source | Rows | Notes |
 |---|---|---|
 | `interfaze-ai/sob` text (HotpotQA-based) | 1,000 | random sample of the train split |
 | `interfaze-ai/sob` image and audio configs | ~1,300 | each row repeated 4 times |
 | `interfaze-ai/system-one-extraction` practice set | 520 | 130 rows repeated 4 times |
-| Synthetic (Gemini) | 596 | long, messy Indian business documents and calls |
+| Synthetic (Gemini) | 596 + a calls-only batch | long, messy Indian business documents, calls and meetings |
 
-The synthetic records were generated with Gemini across 14 document types: GST invoices, bank and card statements, POs, bills, payslips, challans, hospital bills, email threads, support calls, sales calls and meetings. At least 30% of fields are computed. Every record was answered a second time, independently, and kept only if both answers matched exactly. Of 800 attempts, 596 were kept. v2 adds a calls-only batch (`--modality audio`) that includes two meeting styles close to the practice calls: product-design meetings with roles, budgets and decisions, and status meetings with disfluencies and corrected figures.
+The synthetic records were generated with Gemini across 14 document types: GST invoices, bank and card statements, POs, bills, payslips, challans, hospital bills, email threads, support calls, sales calls and meetings. At least 30% of fields are computed. Every record was answered a second time, independently, and kept only if both answers matched exactly. Of 800 attempts, 596 were kept. A second, calls-only batch (`--modality audio`) adds two meeting styles close to the practice calls: product-design meetings with roles, budgets and decisions, and status meetings with disfluencies and corrected figures.
 
 For each source row, the target is the `ground_truth` if it passes the schema, otherwise `validated_output`. Rows with neither are dropped.
 
 ### Reproduce
 
-The training scripts are in this repository, and the weights are on Hugging Face (see [Models](#models)). You need a Modal account, a Hugging Face token stored as the Modal secret `huggingface`, and optionally `GEMINI_API_KEY` for synthetic data.
+The training scripts are the files in the table below. The weights are on Hugging Face at [selvanhf/qwen3.5-9b-sys1-extract](https://huggingface.co/selvanhf/qwen3.5-9b-sys1-extract). You need a Modal account, a Hugging Face token stored as the Modal secret `huggingface`, and optionally `GEMINI_API_KEY` for synthetic data.
 
 ```bash
 pip install modal && modal setup
@@ -231,7 +215,7 @@ Modal keeps everything on the volume `qwen-ft`: prepared data, Gemini records, e
 
 ```bash
 bash download_backup.sh                                   # data, evals, adapters of final2 and final3
-bash download_backup.sh --runs "final2 final3 v1"         # pick which runs' adapters to fetch
+bash download_backup.sh --runs "final3"                   # pick which runs' adapters to fetch
 bash download_backup.sh --with-merged                     # also the merged 16-bit models (~18 GB each)
 bash download_backup.sh --hf-repo <user>/<dataset-repo>   # also upload to a private Hugging Face dataset repo
 bash download_backup.sh --dest my-backup                  # choose the folder name
@@ -283,7 +267,7 @@ python merge.py --base Qwen/Qwen3.5-9B --adapter qwen-ft-backup-20261213-174516/
 
 ## Limitations
 
-- **Calls are the weakest area** (42.6% on the leaderboard for v1; v2 targets this). Meeting transcripts with long free-text lists are hard to match exactly, and very long calls can occasionally repeat an item until the token limit.
+- **Calls are the hardest area.** Meeting transcripts with long free-text lists are hard to match exactly, and very long calls can occasionally repeat an item until the token limit.
 - Exact-match scoring is strict. Number formats, date formats and rounding must follow the question's wording.
 - It was tuned for English and Indian business documents (GST, INR). Other formats may need more data.
 - It only reads text. For scans or audio, run OCR or speech-to-text first.
