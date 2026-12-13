@@ -208,8 +208,8 @@ modal run modal_app.py::evaluate --model /vol/runs/final/merged --dev-tag final 
 modal run modal_app.py::push --run final --repo-id <user>/<repo>
 #    add --replace to update an existing repo and remove weight shards the new upload doesn't overwrite
 
-# 7. back up data, eval results and adapters from the Modal volume to your machine
-bash download_backup.sh                       # --runs "final v1", --with-merged, --hf-repo <user>/<dataset>
+# 7. back up data, eval results and adapters to your machine (see "Back up your work")
+bash download_backup.sh
 ```
 
 | File | What it does |
@@ -224,6 +224,62 @@ bash download_backup.sh                       # --runs "final v1", --with-merged
 | `download_backup.sh` | copies data, eval results and adapters from the Modal volume, with checksums |
 
 To run without Modal, call the scripts directly on a GPU machine (`python prep_data.py ...`, `python train.py ...`). Use Python 3.12: Python 3.11 hits a CPython bug inside Unsloth's trainer (`AST constructor recursion depth mismatch`).
+
+## Back up your work
+
+Modal keeps everything on the volume `qwen-ft`: prepared data, Gemini records, eval results and every run's adapter and merged model. `download_backup.sh` copies it to your machine. It needs the `modal` CLI signed in (`modal setup`).
+
+```bash
+bash download_backup.sh                                   # data, evals, adapters of final2 and final3
+bash download_backup.sh --runs "final2 final3 v1"         # pick which runs' adapters to fetch
+bash download_backup.sh --with-merged                     # also the merged 16-bit models (~18 GB each)
+bash download_backup.sh --hf-repo <user>/<dataset-repo>   # also upload to a private Hugging Face dataset repo
+bash download_backup.sh --dest my-backup                  # choose the folder name
+```
+
+| Option | What it does |
+|---|---|
+| `--runs "a b"` | runs whose adapters to download, from `runs/` on the volume. Default `final2 final3` |
+| `--with-merged` | also downloads each run's merged model. Large, and usually not needed since the adapter rebuilds it |
+| `--hf-repo <user>/<repo>` | after downloading, uploads the backup to a Hugging Face dataset repo. A new repo is created private |
+| `--dest <folder>` | output folder. Default `qwen-ft-backup-<date>-<time>` |
+
+Each run writes a new folder, so an earlier backup is never overwritten. Anything missing from the volume is skipped with a note. The result looks like this:
+
+```
+qwen-ft-backup-20261213-174516/
+├── data/
+│   ├── synth.jsonl            # Gemini records
+│   └── <tag>/train.jsonl, dev.jsonl
+├── evals/                     # per-record scoring results
+├── runs/
+│   ├── final2/adapter/        # LoRA weights + tokenizer
+│   └── final3/adapter/
+└── SHA256SUMS                 # checksums of every file
+```
+
+A folder without `SHA256SUMS` didn't finish, and can be deleted.
+
+**Check a copy** against its checksums:
+
+```bash
+cd qwen-ft-backup-20261213-174516
+sha256sum -c SHA256SUMS            # macOS: shasum -a 256 -c SHA256SUMS
+```
+
+**Upload an existing backup** to Hugging Face. Do one folder per command, using the newer `hf` CLI (`pip install -U huggingface_hub`, then `hf auth login`):
+
+```bash
+hf upload <user>/<dataset-repo> qwen-ft-backup-20261213-174516 --repo-type dataset --private
+```
+
+Keep the dataset repo private if it holds the practice data or your Gemini records.
+
+**Rebuild a full model** from a backed-up adapter:
+
+```bash
+python merge.py --base Qwen/Qwen3.5-9B --adapter qwen-ft-backup-20261213-174516/runs/final3/adapter --out merged-final3
+```
 
 ## Limitations
 
