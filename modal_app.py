@@ -113,11 +113,16 @@ def evaluate(model: str = "Qwen/Qwen3.5-9B", dev_tag: str = "v1", max_model_len:
 
 
 @app.function(image=train_image, volumes=VOLS, secrets=[HF], timeout=3600)
-def push(run: str, repo_id: str, folder: str = "merged"):
+def push(run: str, repo_id: str, folder: str = "merged", replace: bool = False):
     """Creates a PUBLIC Hugging Face repo (the challenge requires public weights)."""
     from huggingface_hub import HfApi
 
     api = HfApi()
     api.create_repo(repo_id, private=False, exist_ok=True)
-    api.upload_folder(folder_path=f"/vol/runs/{run}/{folder}", repo_id=repo_id)
+    # replace=True removes old weight shards that the new upload doesn't overwrite.
+    # README.md is never uploaded from here, so the model card on the repo stays as it is.
+    api.upload_folder(folder_path=f"/vol/runs/{run}/{folder}", repo_id=repo_id,
+                      ignore_patterns=["README.md"],
+                      delete_patterns=["*.safetensors", "*.safetensors.index.json"] if replace else None,
+                      commit_message=f"Update weights from run {run}")
     print("uploaded to https://huggingface.co/" + repo_id)
