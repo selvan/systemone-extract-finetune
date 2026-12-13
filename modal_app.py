@@ -54,8 +54,10 @@ def _run(cmd: list[str]) -> None:
 
 
 @app.function(image=train_image, volumes=VOLS, secrets=[HF], timeout=3600)
-def prep(tag: str = "v1", sob_text: int = 3000, include_practice: bool = False, synth: bool = False):
-    cmd = ["python", "prep_data.py", "--out", f"/vol/data/{tag}", "--sob-text", str(sob_text)]
+def prep(tag: str = "v1", sob_text: int = 3000, include_practice: bool = False, synth: bool = False,
+         oversample_docs: int = 3, practice_holdout: int = 0):
+    cmd = ["python", "prep_data.py", "--out", f"/vol/data/{tag}", "--sob-text", str(sob_text),
+           "--oversample-docs", str(oversample_docs), "--practice-holdout", str(practice_holdout)]
     if include_practice:
         cmd.append("--include-practice")
     if synth:

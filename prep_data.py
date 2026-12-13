@@ -58,6 +58,9 @@ def main() -> None:
     ap.add_argument("--include-practice", action="store_true",
                     help="also train on the 130 practice rows (use for the final run; dev then overlaps)")
     ap.add_argument("--practice-repeat", type=int, default=4)
+    ap.add_argument("--practice-holdout", type=int, default=0,
+                    help="if N>0, keep every Nth practice row out of training and write only those to dev.jsonl "
+                         "(an honest score while still training on the rest)")
     ap.add_argument("--synthetic", nargs="*", default=[], help="extra JSONL files, same fields")
     ap.add_argument("--seed", type=int, default=13)
     args = ap.parse_args()
@@ -81,6 +84,10 @@ def main() -> None:
     for cfg in get_dataset_config_names("interfaze-ai/system-one-extraction"):
         ds = load_all_splits("interfaze-ai/system-one-extraction", cfg)
         practice += [slim(r, f"practice_{cfg}", PRACTICE_MODALITY.get(cfg, "text")) for r in ds]
+    dev = practice
+    if args.practice_holdout > 0:
+        dev = [r for i, r in enumerate(practice) if i % args.practice_holdout == 0]
+        practice = [r for i, r in enumerate(practice) if i % args.practice_holdout != 0]
     if args.include_practice:
         recs += practice * args.practice_repeat
 
@@ -105,14 +112,14 @@ def main() -> None:
         for row in train:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
     with open(out / "dev.jsonl", "w") as f:
-        for r in practice:
+        for r in dev:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
     counts: dict[str, int] = {}
     for row in train:
         counts[row["source"]] = counts.get(row["source"], 0) + 1
     print(f"train rows: {len(train)} (dropped {dropped} with no schema-valid target) by source: {counts}")
-    print(f"dev rows (practice set): {len(practice)}")
+    print(f"dev rows (practice set, held out of training if --practice-holdout): {len(dev)}")
 
 
 if __name__ == "__main__":
